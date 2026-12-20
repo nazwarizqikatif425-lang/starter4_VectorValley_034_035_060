@@ -485,3 +485,118 @@ mod matrix_operation_tests {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod alfina_spl_tests {
+    use super::*;
+
+    // Menguji SPL nonhomogen dengan solusi unik
+    // pada matriks persegi panjang.
+    #[test]
+    fn spl_unique_rectangular_system() {
+        let a = Matrix::new(
+            3,
+            2,
+            vec![
+                1.0, 2.0,
+                2.0, -1.0,
+                3.0, 1.0,
+            ],
+        );
+
+        let b = vec![0.0, 5.0, 5.0];
+
+        match solve_spl_non_homogen(&a, &b) {
+            NonHomogenSolution::Unique(x) => {
+                assert_eq!(x.len(), 2);
+                assert!((x[0] - 2.0).abs() <= EPS);
+                assert!((x[1] + 1.0).abs() <= EPS);
+            }
+            _ => panic!("SPL seharusnya memiliki solusi unik"),
+        }
+    }
+
+    // Menguji klasifikasi SPL tak hingga
+    // dan SPL tidak konsisten.
+    #[test]
+    fn spl_infinite_and_inconsistent_system() {
+        let a = Matrix::new(
+            2,
+            2,
+            vec![
+                1.0, 2.0,
+                2.0, 4.0,
+            ],
+        );
+
+        let b_infinite = vec![3.0, 6.0];
+
+        assert_eq!(
+            solve_spl_non_homogen(&a, &b_infinite),
+            NonHomogenSolution::Infinite
+        );
+
+        let b_inconsistent = vec![3.0, 7.0];
+
+        assert_eq!(
+            solve_spl_non_homogen(&a, &b_inconsistent),
+            NonHomogenSolution::Inconsistent
+        );
+    }
+
+    // Menguji SPL homogen yang hanya
+    // memiliki solusi trivial.
+    #[test]
+    fn spl_homogeneous_trivial_only() {
+        let a = Matrix::new(
+            2,
+            2,
+            vec![
+                1.0, 2.0,
+                2.0, -1.0,
+            ],
+        );
+
+        assert_eq!(
+            solve_spl_homogen(&a),
+            HomogenSolution::TrivialOnly
+        );
+    }
+
+    // Menguji solusi nontrivial ketika
+    // terdapat lebih dari satu variabel bebas.
+    #[test]
+    fn spl_homogeneous_multiple_free_variables() {
+        let a = Matrix::new(
+            2,
+            3,
+            vec![
+                1.0, 2.0, -1.0,
+                2.0, 4.0, -2.0,
+            ],
+        );
+
+        match solve_spl_homogen(&a) {
+            HomogenSolution::NonTrivial(v) => {
+                assert_eq!(v.len(), a.cols);
+
+                // Memastikan v bukan vektor nol.
+                assert!(
+                    v.iter().any(|x| x.abs() > EPS)
+                );
+
+                // Memastikan A * v = 0.
+                for i in 0..a.rows {
+                    let mut residual = 0.0;
+
+                    for j in 0..a.cols {
+                        residual += a.get(i, j) * v[j];
+                    }
+
+                    assert!(residual.abs() <= EPS);
+                }
+            }
+            _ => panic!("SPL harus memiliki solusi nontrivial"),
+        }
+    }
+}
