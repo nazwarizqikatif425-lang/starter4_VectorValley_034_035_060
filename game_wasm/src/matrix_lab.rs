@@ -62,7 +62,19 @@ impl Matrix {
     }
 
     pub fn transpose(&self) -> Matrix {
-        todo!("Tukarkan baris dengan kolom.")
+        let mut result = Matrix::new(
+            self.cols,
+            self.rows,
+            vec![0.0; self.rows * self.cols],
+        );
+
+        for i in 0..self.rows {
+            for j in 0..self.cols {
+                result.set(j, i, self.get(i, j));
+            }
+        }
+
+        result
     }
     
     // Mencari pivot dengan nilai absolut terbesar
@@ -199,18 +211,146 @@ impl Matrix {
     }
 
     pub fn rank_and_nullity(&self) -> (usize, usize) {
-        todo!("Tentukan rank dan dimensi kernel.")
+        let mut a = self.clone();
+        let mut rank = 0;
+
+        for col in 0..a.cols {
+            if rank == a.rows {
+                break;
+            }
+
+            let mut pivot = rank;
+
+            for row in rank..a.rows {
+                if a.get(row, col).abs() > a.get(pivot, col).abs() {
+                    pivot = row;
+                }
+            }
+
+            if a.get(pivot, col).abs() <= EPS {
+                continue;
+            }
+
+            for j in 0..a.cols {
+                let temp = a.get(rank, j);
+                a.set(rank, j, a.get(pivot, j));
+                a.set(pivot, j, temp);
+            }
+
+            for row in (rank + 1)..a.rows {
+                let factor = a.get(row, col) / a.get(rank, col);
+
+                for j in col..a.cols {
+                    let value = a.get(row, j)
+                        - factor * a.get(rank, j);
+
+                    a.set(row, j, value);
+                }
+            }
+
+            rank += 1;
+        }
+
+        let nullity = self.cols - rank;
+
+        (rank, nullity)
     }
 }
 
-pub fn solve_spl_non_homogen(_a: &Matrix, _b: &[f64]) -> NonHomogenSolution {
-    todo!("Bedakan solusi unik, tak hingga, dan sistem tidak konsisten.")
+// Eliminasi Gauss-Jordan pada kolom koefisien, dengan pivot parsial.
+// Mengembalikan indeks kolom pivot dalam urutan baris pivot.
+fn spl_rref(aug: &mut [Vec<f64>], n: usize) -> Vec<usize> {
+    let mut pivots = Vec::new();
+    for col in 0..n {
+        let row = pivots.len();
+        if row == aug.len() {
+            break;
+        }
+        let mut best = row;
+        for r in row + 1..aug.len() {
+            if aug[r][col].abs() > aug[best][col].abs() {
+                best = r;
+            }
+        }
+        if aug[best][col].abs() <= EPS {
+            continue;
+        }
+        aug.swap(row, best);
+        let pivot = aug[row][col];
+        for value in &mut aug[row] {
+            *value /= pivot;
+        }
+        let normalized = aug[row].clone();
+        for r in 0..aug.len() {
+            if r == row {
+                continue;
+            }
+            let factor = aug[r][col];
+            for (value, &p) in aug[r].iter_mut().zip(&normalized) {
+                *value -= factor * p;
+            }
+            aug[r][col] = 0.0;
+        }
+        pivots.push(col);
+    }
+    pivots
 }
-pub fn solve_spl_homogen(_a: &Matrix) -> HomogenSolution {
-    todo!("Jika ada variabel bebas, kembalikan satu vektor kernel bukan nol.")
+
+pub fn solve_spl_non_homogen(a: &Matrix, b: &[f64]) -> NonHomogenSolution {
+    if b.len() != a.rows {
+        return NonHomogenSolution::Inconsistent;
+    }
+    // Bentuk matriks augmented [A | b].
+    let mut aug: Vec<Vec<f64>> = (0..a.rows)
+        .map(|i| {
+            let mut row: Vec<f64> = (0..a.cols).map(|j| a.get(i, j)).collect();
+            row.push(b[i]);
+            row
+        })
+        .collect();
+    let pivots = spl_rref(&mut aug, a.cols);
+
+    // Baris koefisien nol dengan ruas kanan bukan nol adalah kontradiksi.
+    for row in &aug {
+        if row[..a.cols].iter().all(|v| v.abs() <= EPS)
+            && row[a.cols].abs() > EPS
+        {
+            return NonHomogenSolution::Inconsistent;
+        }
+    }
+    if pivots.len() < a.cols {
+        return NonHomogenSolution::Infinite;
+    }
+    let mut x = vec![0.0; a.cols];
+    for (r, &col) in pivots.iter().enumerate() {
+        x[col] = aug[r][a.cols];
+    }
+    NonHomogenSolution::Unique(x)
 }
-pub fn cross_product_3d(_a: [f64; 3], _b: [f64; 3]) -> [f64; 3] {
-    todo!("Hitung hasil kali silang dengan kaidah tangan kanan.")
+pub fn solve_spl_homogen(a: &Matrix) -> HomogenSolution {
+    let mut coeff: Vec<Vec<f64>> = (0..a.rows)
+        .map(|i| (0..a.cols).map(|j| a.get(i, j)).collect())
+        .collect();
+    let pivots = spl_rref(&mut coeff, a.cols);
+    if pivots.len() == a.cols {
+        return HomogenSolution::TrivialOnly;
+    }
+    // Pilih satu variabel bebas bernilai 1, sisanya 0.
+    let free = (0..a.cols).find(|j| !pivots.contains(j)).unwrap();
+    let mut v = vec![0.0; a.cols];
+    v[free] = 1.0;
+    // Dari RREF, setiap variabel pivot adalah negatif koefisien variabel bebas.
+    for (r, &col) in pivots.iter().enumerate() {
+        v[col] = -coeff[r][free];
+    }
+    HomogenSolution::NonTrivial(v)
+}
+pub fn cross_product_3d(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    let x = a[1] * b[2] - a[2] * b[1];
+    let y = a[2] * b[0] - a[0] * b[2];
+    let z = a[0] * b[1] - a[1] * b[0];
+
+    [x, y, z]
 }
 
 #[cfg(test)]
@@ -342,3 +482,6 @@ mod matrix_operation_tests {
         ));
     }
 }
+
+#[cfg(test)]
+mod tests;

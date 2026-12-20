@@ -100,3 +100,14 @@ fn cross_product_has_orientation_and_is_orthogonal() {
     }
     approx(&cross_product_3d(a, a), &[0.; 3]);
 }
+#[test]
+fn nazwa_transpose_rectangular() {
+    let a = Matrix::new(
+        2, 3, vec![1., 2., -1., 2., 4., -2.]
+    );
+
+    let t = a.transpose();
+
+    assert_eq!((t.rows, t.cols), (3, 2));
+    approx(&t.data, &[1., 2., 2., 4., -1., -2.]);
+}
